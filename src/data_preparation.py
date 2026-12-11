@@ -3,27 +3,25 @@
 # Detection of AI-Generated Arabic Text
 #
 # Phase 1: Project Setup & Data Acquisition
-#
 # Dataset:
 # KFUPM-JRCAI/arabic-generated-abstracts
 #
 # Selected subset:
 # from_title_and_content
 # ============================================================
-
-
-# ============================================================
-# 1. Imports
+# 1. Imports — استيراد المكتبات اللازمة
 # ============================================================
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt  # لرسم توزيع الفئات والنماذج كما في النوتبوك
 import pandas as pd
+import seaborn as sns  # لتحسين مظهر الرسوم البيانية كما في النوتبوك
 from datasets import load_dataset
 
 
 # ============================================================
-# 2. Configuration
+# 2. Configuration 
 # ============================================================
 
 DATASET_NAME = "KFUPM-JRCAI/arabic-generated-abstracts"
@@ -33,26 +31,31 @@ BASE_PATH = Path("/content")
 
 RAW_DATA_PATH = BASE_PATH / "data" / "raw"
 PROCESSED_DATA_PATH = BASE_PATH / "data" / "processed"
+FIGURES_PATH = BASE_PATH / "reports" / "figures"  
 
+# إنشاء المجلدات تلقائياً في حال عدم وجودها
 RAW_DATA_PATH.mkdir(parents=True, exist_ok=True)
 PROCESSED_DATA_PATH.mkdir(parents=True, exist_ok=True)
+FIGURES_PATH.mkdir(parents=True, exist_ok=True)
+
+# ضبط نمط الرسوم 
+sns.set_theme(style="whitegrid", palette="muted")
 
 
 # ============================================================
-# 3. Load Dataset from Hugging Face
+# 3. Load Dataset from Hugging Face 
 # ============================================================
 
 print("=" * 70)
 print("Loading dataset from Hugging Face")
 print("=" * 70)
-
 dataset = load_dataset(DATASET_NAME)
 
 print(dataset)
 
 
 # ============================================================
-# 4. Inspect Dataset Structure
+# 4. Inspect Dataset Structure 
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -61,6 +64,7 @@ print("=" * 70)
 
 print(f"Available subsets: {list(dataset.keys())}")
 
+# استعراض عدد الصفوف والخصائص لكل تقسيم متاح
 for split_name in dataset.keys():
     print(f"\nSubset: {split_name}")
     print(f"Number of rows: {len(dataset[split_name])}")
@@ -68,7 +72,7 @@ for split_name in dataset.keys():
 
 
 # ============================================================
-# 5. Select the Required Subset
+# 5. Select the Required Subset (from_title_and_content)
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -98,11 +102,12 @@ print(df_raw.dtypes)
 
 
 # ============================================================
-# 7. Save Original Raw Data
+# 7. Save Original Raw Data 
 # ============================================================
 
 raw_file = RAW_DATA_PATH / f"{SELECTED_SPLIT}.csv"
 
+# حفظ ملف CSV بترميز utf-8-sig للحفاظ على النصوص العربية
 df_raw.to_csv(
     raw_file,
     index=False,
@@ -114,7 +119,7 @@ print(raw_file)
 
 
 # ============================================================
-# 8. Data Quality Checks BEFORE Reshaping
+# 8. Data Quality Checks BEFORE Reshaping 
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -124,7 +129,7 @@ print("=" * 70)
 
 
 # ------------------------------------------------------------
-# 8.1 Missing Values
+# 8.1 Missing Values 
 # ------------------------------------------------------------
 
 print("\n--- Missing Values ---")
@@ -151,7 +156,7 @@ print(f"Duplicate rows: {duplicate_rows}")
 
 
 # ------------------------------------------------------------
-# 8.3 Empty Strings
+# 8.3 Empty Strings 
 # ------------------------------------------------------------
 
 print("\n--- Empty Text Values ---")
@@ -201,7 +206,7 @@ for column, count in non_string_values.items():
 
 
 # ------------------------------------------------------------
-# 8.5 Basic Text Length Check
+# 8.5 Basic Text Length Check 
 # ------------------------------------------------------------
 
 print("\n--- Text Length Check ---")
@@ -235,56 +240,51 @@ print(f"Empty text values: {total_empty_values}")
 
 
 # ============================================================
-# 10. Reshape the Dataset
+# 10. Reshape the Dataset 
 # ============================================================
 
 print("\n" + "=" * 70)
 print("RESHAPING DATASET")
 print("=" * 70)
 
+records = []
 
-# Human-written abstracts
-human_df = pd.DataFrame({
-    "text": df_raw["original_abstract"],
-    "label": "Human"
-})
-
-
-# AI-generated abstracts
-ai_columns = [
-    "allam_generated_abstract",
-    "jais_generated_abstract",
-    "llama_generated_abstract",
-    "openai_generated_abstract"
-]
-
-ai_parts = []
-
-for column in ai_columns:
-
-    temp = pd.DataFrame({
-        "text": df_raw[column],
-        "label": "AI"
+# إضافة الملخصات البشرية (label = Human, target = 0) وربطها بالمعرف source_id
+for idx, row in df_raw.iterrows():
+    records.append({
+        "source_id": idx,
+        "model_source": "human",
+        "raw_text": row["original_abstract"],
+        "label": "Human",
+        "target": 0
     })
 
-    ai_parts.append(temp)
+# إضافة الملخصات المولّدة بالذكاء الاصطناعي (label = AI, target = 1) عبر النماذج الأربعة
+ai_columns = [
+    ("allam_generated_abstract", "allam"),
+    ("jais_generated_abstract", "jais"),
+    ("llama_generated_abstract", "llama"),
+    ("openai_generated_abstract", "openai")
+]
 
+for col_name, model_name in ai_columns:
+    for idx, row in df_raw.iterrows():
+        records.append({
+            "source_id": idx,
+            "model_source": model_name,
+            "raw_text": row[col_name],
+            "label": "AI",
+            "target": 1
+        })
 
-ai_df = pd.concat(
-    ai_parts,
-    ignore_index=True
-)
+df_final = pd.DataFrame(records)
 
-
-# Combine Human and AI
-df_final = pd.concat(
-    [human_df, ai_df],
-    ignore_index=True
-)
+# الإبقاء على عمود text لعدم كسر أي جزء يعتمد عليه في السكربت الأصلي
+df_final["text"] = df_final["raw_text"]
 
 
 # ============================================================
-# 11. Inspect Final Classification Dataset
+# 11. Inspect Final Classification Dataset 
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -301,12 +301,18 @@ print(df_final.head())
 
 
 # ============================================================
-# 12. Target Label Distribution
+# 12. Target Label & Model Distribution 
 # ============================================================
 
 print("\n" + "=" * 70)
-print("LABEL DISTRIBUTION")
+print("LABEL & MODEL DISTRIBUTION")
 print("=" * 70)
+
+exact_dups = df_final.duplicated(subset=["raw_text"]).sum()
+print(f"\nExact duplicate texts (raw_text): {exact_dups}")
+if exact_dups > 0:
+    print("Duplicate breakdown by label:")
+    print(df_final[df_final.duplicated(subset=["raw_text"], keep=False)]["label"].value_counts())
 
 label_counts = df_final["label"].value_counts()
 
@@ -323,9 +329,41 @@ print(label_counts)
 print("\nPercentages:")
 print(label_percentages)
 
+print("\nBreakdown by generation model (model_source):")
+print(df_final["model_source"].value_counts())
+
 
 # ============================================================
-# 13. Final Dataset Checks
+# 12.1 Visualize Class & Model Distribution 
+# ============================================================
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+
+sns.countplot(data=df_final, x="label", ax=axes[0], palette=["#2b5c8f", "#d95f02"])
+axes[0].set_title("Target Class Distribution (Human vs. AI)", fontsize=12, fontweight="bold")
+axes[0].set_xlabel("Class Label")
+axes[0].set_ylabel("Number of Abstracts")
+for container in axes[0].containers:
+    axes[0].bar_label(container)
+
+sns.countplot(data=df_final, x="model_source", ax=axes[1], palette="viridis")
+axes[1].set_title("Sample Count by Source Model", fontsize=12, fontweight="bold")
+axes[1].set_xlabel("Source / Generator Model")
+axes[1].set_ylabel("Number of Abstracts")
+for container in axes[1].containers:
+    axes[1].bar_label(container)
+
+plt.tight_layout()
+phase1_fig_file = FIGURES_PATH / "phase1_class_distribution.png"
+plt.savefig(phase1_fig_file, dpi=300)
+plt.close(fig)
+
+print(f"\nPhase 1 figure saved to:")
+print(phase1_fig_file)
+
+
+# ============================================================
+# 13. Final Dataset Checks 
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -335,6 +373,11 @@ print("=" * 70)
 print(
     f"Missing text values: "
     f"{df_final['text'].isnull().sum()}"
+)
+
+print(
+    f"Missing raw_text values: "
+    f"{df_final['raw_text'].isnull().sum()}"
 )
 
 print(
@@ -354,7 +397,7 @@ print(
 
 
 # ============================================================
-# 14. Text Length Statistics
+# 14. Text Length Statistics 
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -367,7 +410,7 @@ print(text_lengths.describe())
 
 
 # ============================================================
-# 15. Save Final Classification Dataset
+# 15. Save Final Classification Dataset 
 # ============================================================
 
 processed_file = (
@@ -390,6 +433,9 @@ print(raw_file)
 
 print(f"\nFinal classification dataset:")
 print(processed_file)
+
+print(f"\nPhase 1 distribution plot:")
+print(phase1_fig_file)
 
 print(f"\nFinal number of rows: {len(df_final)}")
 print(f"Final number of columns: {len(df_final.columns)}")
