@@ -1,32 +1,25 @@
-
 """
 Phase 2: Arabic Text Preprocessing and Exploratory Data Analysis
-Project: Detection of AI-Generated Arabic Text
-Dataset split: from_title_and_content
-
-The original text is preserved. Preprocessing is performed on a separate
-copy because punctuation, diacritics, and Latin characters may be useful
-for later stylometric feature engineering.
 """
 
 import re
 import warnings
 from collections import Counter
-from itertools import islice
-
-import pandas as pd
-import matplotlib.pyplot as plt
-import nltk
-
+from pathlib import Path  
+import matplotlib.pyplot as plt  
+import nltk  
+import pandas as pd  
+import seaborn as sns  
 from nltk.corpus import stopwords
 from nltk.stem.isri import ISRIStemmer
 from nltk.util import ngrams
-from wordcloud import WordCloud
+from wordcloud import WordCloud  
 
 warnings.filterwarnings("ignore", category=UserWarning)
+sns.set_theme(style="whitegrid", palette="muted")
 
 # ---------------------------------------------------------
-# 1. Configuration
+# 1. Configuration 
 # ---------------------------------------------------------
 
 BASE_DIR = Path("/content")
@@ -37,7 +30,6 @@ DATA_PATH = (
 
 OUTPUT_DIR = BASE_DIR / "data/processed"
 FIGURE_DIR = BASE_DIR / "reports/figures"
-
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 FIGURE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -45,17 +37,18 @@ RANDOM_SEED = 42
 TOP_N = 20
 
 # ---------------------------------------------------------
-# 2. Arabic text preprocessing
+# 2. Arabic Text Preprocessing 
 # ---------------------------------------------------------
 
 nltk.download("stopwords", quiet=True)
 
 stemmer = ISRIStemmer()
+
 arabic_stopwords = set(stopwords.words("arabic"))
 
 
-def normalize_arabic(text):
-    """Normalize common Arabic letter variants and remove diacritics."""
+def normalize_arabic(text: str) -> str:
+   
     text = str(text)
     text = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text)
     text = re.sub(r"[إأآٱ]", "ا", text)
@@ -69,16 +62,23 @@ normalized_stopwords = {
 }
 
 
-def tokenize_arabic(text):
-    """Extract Arabic word tokens from normalized text."""
+def tokenize_arabic(text: str) -> list[str]:
     return re.findall(r"[\u0621-\u063A\u0641-\u064A\u0671-\u06D3]+", text)
 
 
-def preprocess_arabic(text):
-    """
-    Normalize Arabic, tokenize, remove standard Arabic stopwords,
-    and apply ISRI stemming.
-    """
+def clean_text_nostem(text: str) -> str:
+   
+    normalized_text = normalize_arabic(text)
+    tokens = tokenize_arabic(normalized_text)
+    filtered_tokens = [
+        token for token in tokens
+        if token not in normalized_stopwords and len(token) > 1
+    ]
+    return " ".join(filtered_tokens)
+
+
+def preprocess_arabic(text: str) -> str:
+   
     normalized_text = normalize_arabic(text)
     tokens = tokenize_arabic(normalized_text)
     tokens = [
@@ -90,29 +90,22 @@ def preprocess_arabic(text):
 
 
 # ---------------------------------------------------------
-# 3. Descriptive statistics from ORIGINAL text
+# 3. Descriptive Statistics from ORIGINAL Text 
 # ---------------------------------------------------------
 
-def calculate_text_statistics(text):
-    """
-    Calculate descriptive and stylometric statistics.
-    The input is the original, unmodified text.
-    """
+def calculate_text_statistics(text: str) -> dict:
     text = str(text)
     words = text.split()
     word_lengths = [len(word) for word in words]
 
-    # Approximate sentence segmentation based on punctuation.
     sentences = [
         sentence.strip()
         for sentence in re.split(r"[.!?؟؛]+", text)
         if sentence.strip()
     ]
-
     sentence_word_counts = [
         len(sentence.split()) for sentence in sentences
     ]
-
     unique_words = set(words)
 
     return {
@@ -130,6 +123,14 @@ def calculate_text_statistics(text):
         "type_token_ratio": (
             len(unique_words) / len(words) if words else 0
         ),
+        "punctuation_count_estimate": (
+            text.count('"') + text.count("'")
+            + text.count(",") + text.count("،")
+            + text.count(".")
+            + text.count("?") + text.count("؟")
+            + text.count("!")
+            + text.count(";") + text.count("؛")
+        ),
         "latin_letter_count": len(re.findall(r"[A-Za-z]", text)),
         "double_quote_count": text.count('"'),
         "single_quote_count": text.count("'"),
@@ -139,9 +140,7 @@ def calculate_text_statistics(text):
         "exclamation_mark_count": text.count("!"),
         "semicolon_count": text.count(";") + text.count("؛"),
         "tatweel_count": text.count("ـ"),
-        "diacritic_count": len(
-            re.findall(r"[\u064B-\u065F\u0670]", text)
-        ),
+        "diacritic_count": len(re.findall(r"[\u064B-\u065F\u0670]", text)),
         "line_count": len(text.splitlines()),
         "paragraph_count": len(
             [part for part in re.split(r"\n\s*\n", text.strip()) if part]
@@ -150,18 +149,16 @@ def calculate_text_statistics(text):
 
 
 # ---------------------------------------------------------
-# 4. Frequency analysis helpers
+# 4. Frequency Analysis Helpers 
 # ---------------------------------------------------------
 
-def get_tokens(text):
-    """Get normalized Arabic tokens for lexical analysis."""
+def get_tokens(text: str) -> list[str]:
     return tokenize_arabic(normalize_arabic(text))
 
 
-def frequency_table(texts, n=1):
-    """Return the most frequent word or n-gram sequences."""
+def frequency_table(texts, n: int = 1) -> pd.DataFrame:
+    
     counter = Counter()
-
     for text in texts:
         tokens = get_tokens(text)
         counter.update(ngrams(tokens, n))
@@ -175,15 +172,14 @@ def frequency_table(texts, n=1):
     )
 
 
-def plot_comparison(table, title, filename):
-    """Plot frequency tables by class."""
+def plot_comparison(table: pd.DataFrame, title: str, filename: str) -> None:
     if table.empty:
         return
 
+    # مكتبة pandas (.pivot / .fillna / .sort_values): إعادة ترتيب الجدول للمقارنة بين الفئات
     pivot = table.pivot(
         index="ngram", columns="label", values="frequency"
     ).fillna(0)
-
     pivot = pivot.sort_values(
         by=list(pivot.columns), ascending=False
     ).head(TOP_N)
@@ -194,94 +190,103 @@ def plot_comparison(table, title, filename):
     ax.set_ylabel("Frequency")
     plt.xticks(rotation=45, ha="right")
     plt.tight_layout()
-    plt.savefig(FIGURE_DIR / filename, dpi=200)
+    plt.savefig(FIGURE_DIR / filename, dpi=300)
     plt.close()
 
 
 # ---------------------------------------------------------
-# 5. Visualizations
+# 5. Visualizations 
 # ---------------------------------------------------------
 
-def save_distribution_plot(df, column, title, filename):
-    """Compare a numerical feature across Human and AI classes."""
-    fig, ax = plt.subplots(figsize=(9, 5))
+def save_eda_distributions_panel(stats_df: pd.DataFrame) -> None:
+   
+    fig, axes = plt.subplots(2, 2, figsize=(14, 9))
 
-    for label, group in df.groupby("label"):
-        ax.hist(
-            group[column].dropna(),
-            bins=30,
-            alpha=0.5,
-            label=str(label),
-        )
+    sns.boxplot(data=stats_df, x="label", y="whitespace_word_count", ax=axes[0, 0])
+    axes[0, 0].set_title("Word Count Distribution")
 
-    ax.set_title(title)
-    ax.set_xlabel(column)
-    ax.set_ylabel("Number of abstracts")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(FIGURE_DIR / filename, dpi=200)
+    sns.boxplot(data=stats_df, x="label", y="average_sentence_length_estimate", ax=axes[0, 1])
+    axes[0, 1].set_title("Average Sentence Length (Words/Sentence)")
+
+    sns.boxplot(data=stats_df, x="label", y="type_token_ratio", ax=axes[1, 0])
+    axes[1, 0].set_title("Vocabulary Richness: Type-Token Ratio (TTR)")
+
+    sns.boxplot(data=stats_df, x="label", y="punctuation_count_estimate", ax=axes[1, 1])
+    axes[1, 1].set_title("Punctuation Count per Abstract")
+
+    plt.tight_layout()
+    plt.savefig(FIGURE_DIR / "phase2_eda_distributions.png", dpi=300)
     plt.close(fig)
 
 
-def save_wordcloud(texts, title, filename):
-    """Save a word cloud when the installed font supports Arabic."""
-    tokens = [
-        token
-        for text in texts
-        for token in get_tokens(text)
-    ]
-    if not tokens:
+def save_wordclouds_panel(df: pd.DataFrame) -> None:
+ 
+    labels = list(df["label"].unique())
+    if not labels:
         return
 
-    try:
-        font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    fig, axes = plt.subplots(1, len(labels), figsize=(15, 6))
+    if len(labels) == 1:
+        axes = [axes]
 
-        cloud = WordCloud(
-            width=1200,
-            height=600,
-            background_color="white",
-            font_path=font_path,
-            collocations=False,
-            random_state=RANDOM_SEED,
-        ).generate(" ".join(tokens))
-
-        plt.figure(figsize=(12, 6))
-        plt.imshow(cloud, interpolation="bilinear")
-        plt.axis("off")
-        plt.title(title)
-        plt.tight_layout()
-        plt.savefig(FIGURE_DIR / filename, dpi=200)
-        plt.close()
-    except (ValueError, OSError) as error:
-        print(f"Word cloud skipped ({title}): {error}")
-
-
-# ---------------------------------------------------------
-# 6. Main workflow
-# ---------------------------------------------------------
-
-def main():
-    if not DATA_PATH.exists():
-        raise FileNotFoundError(
-            f"Dataset not found: {DATA_PATH}"
+    for ax, label in zip(axes, labels):
+        corpus_text = " ".join(
+            df.loc[df["label"] == label, "clean_text_nostem"].dropna().astype(str)
         )
+        if not corpus_text.strip():
+            ax.set_title(f"Word Cloud — {label} (Empty)")
+            ax.axis("off")
+            continue
+
+        try:
+            cloud = WordCloud(
+                width=1200,
+                height=600,
+                background_color="white",
+                font_path=font_path,
+                collocations=False,
+                random_state=RANDOM_SEED,
+            ).generate(corpus_text)
+
+            ax.imshow(cloud, interpolation="bilinear")
+            ax.set_title(f"Word Cloud — {label}", fontsize=12, fontweight="bold")
+            ax.axis("off")
+        except (ValueError, OSError) as error:
+            ax.set_title(f"Word Cloud — {label} (Skipped)")
+            ax.axis("off")
+            print(f"Word cloud skipped ({label}): {error}")
+
+    plt.tight_layout()
+    plt.savefig(FIGURE_DIR / "phase2_wordclouds.png", dpi=300)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------
+# 6. Main Workflow 
+# ---------------------------------------------------------
+
+def main() -> None:
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(f"Dataset not found: {DATA_PATH}")
 
     df = pd.read_csv(DATA_PATH, encoding="utf-8-sig")
 
+    if "raw_text" not in df.columns and "text" in df.columns:
+        df["raw_text"] = df["text"]
+    if "text" not in df.columns and "raw_text" in df.columns:
+        df["text"] = df["raw_text"]
+
     required_columns = {"text", "label"}
     missing_columns = required_columns - set(df.columns)
-
     if missing_columns:
-        raise ValueError(
-            f"Missing required columns: {missing_columns}"
-        )
+        raise ValueError(f"Missing required columns: {missing_columns}")
 
     if df["text"].isna().any() or df["label"].isna().any():
-        raise ValueError(
-            "Missing text or label values must be investigated first."
-        )
+        raise ValueError("Missing text or label values must be investigated first.")
 
     df["text"] = df["text"].astype(str)
+    df["raw_text"] = df["text"].copy()
     original_text = df["text"].copy()
 
     print("=" * 60)
@@ -298,7 +303,6 @@ def main():
         df.duplicated(subset=["text", "label"]).sum(),
     )
 
-    # Calculate statistics before preprocessing.
     stats = pd.DataFrame(
         df["text"].apply(calculate_text_statistics).tolist()
     )
@@ -314,58 +318,53 @@ def main():
     print("\nDescriptive statistics by class:")
     print(summary.round(3))
 
-    # Keep the original text and store preprocessing separately.
-    df["text_processed"] = df["text"].apply(preprocess_arabic)
+    df["clean_text_nostem"] = df["text"].apply(clean_text_nostem)
+    df["processed_text"] = df["text"].apply(preprocess_arabic)
 
     assert df["text"].equals(original_text), (
         "The original text column was unexpectedly modified."
     )
 
-    processed_path = (
-        OUTPUT_DIR / "from_title_and_content_preprocessed.csv"
-    )
-    df[["text", "text_processed", "label"]].to_csv(
-        processed_path, index=False, encoding="utf-8-sig"
-    )
+    keep_cols = [
+        col for col in [
+            "source_id", "model_source", "raw_text", "text",
+            "clean_text_nostem", "processed_text", "label", "target"
+        ]
+        if col in df.columns
+    ]
+    processed_path = OUTPUT_DIR / "from_title_and_content_preprocessed.csv"
+    df[keep_cols].to_csv(processed_path, index=False, encoding="utf-8-sig")
 
     print("\nPreprocessed dataset saved:", processed_path)
     print("Original text preserved:", df["text"].equals(original_text))
 
-    # Word, bigram, and trigram frequencies by class.
     for n, name in [(1, "unigram"), (2, "bigram"), (3, "trigram")]:
         class_tables = []
-
         for label, group in df.groupby("label"):
-            table = frequency_table(group["text"], n=n)
+            table = frequency_table(group["clean_text_nostem"], n=n)
             table["label"] = label
             class_tables.append(table)
 
         combined = pd.concat(class_tables, ignore_index=True)
-        combined_path = (
-            OUTPUT_DIR / f"phase2_{name}_frequencies.csv"
-        )
         combined.to_csv(
-            combined_path, index=False, encoding="utf-8-sig"
+            OUTPUT_DIR / f"phase2_{name}_frequencies.csv",
+            index=False,
+            encoding="utf-8-sig",
         )
-
         plot_comparison(
             combined,
             f"Most Frequent {name.title()}s by Class",
             f"phase2_{name}_comparison.png",
         )
 
-    # Function-word analysis on normalized tokens.
     function_word_rows = []
-
     for label, group in df.groupby("label"):
         counts = Counter()
-
         for text in group["text"]:
             counts.update(
                 token for token in get_tokens(text)
                 if token in normalized_stopwords
             )
-
         for word, count in counts.most_common(TOP_N):
             function_word_rows.append({
                 "label": label,
@@ -379,7 +378,6 @@ def main():
         index=False,
         encoding="utf-8-sig",
     )
-
     if not function_words.empty:
         plot_comparison(
             function_words.rename(columns={"word": "ngram"}),
@@ -387,33 +385,9 @@ def main():
             "phase2_function_words_comparison.png",
         )
 
-    # Punctuation and text-length comparisons.
-    plot_columns = [
-        ("character_count", "Text Character Count"),
-        ("whitespace_word_count", "Word Count"),
-        ("average_word_length", "Average Word Length"),
-        ("sentence_count_estimate", "Estimated Sentence Count"),
-        ("type_token_ratio", "Type-Token Ratio"),
-        ("diacritic_count", "Arabic Diacritic Count"),
-        ("double_quote_count", "Double Quotation Marks"),
-    ]
+    save_eda_distributions_panel(stats)
+    save_wordclouds_panel(df)
 
-    for column, title in plot_columns:
-        save_distribution_plot(
-            stats, column, f"{title} by Class",
-            f"phase2_{column}_distribution.png",
-        )
-
-    # Word clouds for each class.
-    for label, group in df.groupby("label"):
-        safe_label = re.sub(r"[^A-Za-z0-9_-]", "_", str(label))
-        save_wordcloud(
-            group["text"],
-            f"Word Cloud: {label}",
-            f"phase2_wordcloud_{safe_label}.png",
-        )
-
-    # Save a compact class-level summary of key descriptive features.
     key_features = [
         "character_count",
         "whitespace_word_count",
@@ -421,6 +395,7 @@ def main():
         "sentence_count_estimate",
         "average_sentence_length_estimate",
         "type_token_ratio",
+        "punctuation_count_estimate",
     ]
     stats.groupby("label")[key_features].mean().round(3).to_csv(
         OUTPUT_DIR / "phase2_key_eda_summary.csv",
@@ -430,10 +405,6 @@ def main():
     print("\nPhase 2 completed.")
     print("Statistics and processed data:", OUTPUT_DIR)
     print("Figures:", FIGURE_DIR)
-    print(
-        "\nNote: Sentence counts are estimates based on punctuation. "
-        "Word clouds may require an Arabic-compatible font or shaping."
-    )
 
 
 if __name__ == "__main__":
