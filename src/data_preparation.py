@@ -187,18 +187,17 @@ for column in text_columns:
 
 
 # ------------------------------------------------------------
-# 8.4 Data Types
+# 8.4 Data Types 
 # ------------------------------------------------------------
 
 print("\n--- Data Types ---")
 
 print(df_raw.dtypes)
 
-non_string_values = {}
-
-for column in text_columns:
-    count = (~df_raw[column].map(lambda x: isinstance(x, str))).sum()
-    non_string_values[column] = count
+non_string_values = {
+    column: int((~df_raw[column].map(lambda x: isinstance(x, str))).sum())
+    for column in text_columns
+}
 
 print("\nNon-string values:")
 for column, count in non_string_values.items():
@@ -206,21 +205,18 @@ for column, count in non_string_values.items():
 
 
 # ------------------------------------------------------------
-# 8.5 Basic Text Length Check 
+# 8.5 Basic Text Length Check
 # ------------------------------------------------------------
 
 print("\n--- Text Length Check ---")
 
 for column in text_columns:
-
     lengths = df_raw[column].fillna("").astype(str).str.len()
 
     print(f"\n{column}")
     print(f"Minimum length: {lengths.min()}")
     print(f"Maximum length: {lengths.max()}")
     print(f"Empty texts: {(lengths == 0).sum()}")
-
-
 # ============================================================
 # 9. Data Quality Summary
 # ============================================================
@@ -241,46 +237,48 @@ print(f"Empty text values: {total_empty_values}")
 
 # ============================================================
 # 10. Reshape the Dataset 
-# ============================================================
+# ===========================================================
 
-print("\n" + "=" * 70)
-print("RESHAPING DATASET")
-print("=" * 70)
+human_df = df_raw[["original_abstract"]].assign(
+    source_id=df_raw.index,
+    model_source="human",
+    label="Human",
+    target=0
+).rename(columns={"original_abstract": "raw_text"})
 
-records = []
+ai_column_map = {
+    "allam_generated_abstract": "allam",
+    "jais_generated_abstract": "jais",
+    "llama_generated_abstract": "llama",
+    "openai_generated_abstract": "openai"
+}
 
-# إضافة الملخصات البشرية (label = Human, target = 0) وربطها بالمعرف source_id
-for idx, row in df_raw.iterrows():
-    records.append({
-        "source_id": idx,
-        "model_source": "human",
-        "raw_text": row["original_abstract"],
-        "label": "Human",
-        "target": 0
-    })
+ai_df = (
+    df_raw[list(ai_column_map.keys())]
+    .assign(source_id=df_raw.index)
+    .melt(
+        id_vars="source_id",
+        value_vars=list(ai_column_map.keys()),
+        var_name="source_col",
+        value_name="raw_text"
+    )
+    .assign(
+        model_source=lambda d: d["source_col"].map(ai_column_map),
+        label="AI",
+        target=1
+    )
+    .drop(columns=["source_col"])
+)
 
-# إضافة الملخصات المولّدة بالذكاء الاصطناعي (label = AI, target = 1) عبر النماذج الأربعة
-ai_columns = [
-    ("allam_generated_abstract", "allam"),
-    ("jais_generated_abstract", "jais"),
-    ("llama_generated_abstract", "llama"),
-    ("openai_generated_abstract", "openai")
-]
+df_final = pd.concat(
+    [
+        human_df[["source_id", "model_source", "raw_text", "label", "target"]],
+        ai_df[["source_id", "model_source", "raw_text", "label", "target"]]
+    ],
+    ignore_index=True
+)
 
-for col_name, model_name in ai_columns:
-    for idx, row in df_raw.iterrows():
-        records.append({
-            "source_id": idx,
-            "model_source": model_name,
-            "raw_text": row[col_name],
-            "label": "AI",
-            "target": 1
-        })
-
-df_final = pd.DataFrame(records)
-
-# الإبقاء على عمود text لعدم كسر أي جزء يعتمد عليه في السكربت الأصلي
-df_final["text"] = df_final["raw_text"]
+df_final = df_final.assign(text=df_final["raw_text"])
 
 
 # ============================================================
@@ -366,24 +364,9 @@ print(phase1_fig_file)
 # 13. Final Dataset Checks 
 # ============================================================
 
-print("\n" + "=" * 70)
-print("FINAL DATASET CHECKS")
-print("=" * 70)
-
-print(
-    f"Missing text values: "
-    f"{df_final['text'].isnull().sum()}"
-)
-
-print(
-    f"Missing raw_text values: "
-    f"{df_final['raw_text'].isnull().sum()}"
-)
-
-print(
-    f"Missing labels: "
-    f"{df_final['label'].isnull().sum()}"
-)
+print(f"Missing text values: {df_final['text'].isnull().sum()}")
+print(f"Missing raw_text values: {df_final['raw_text'].isnull().sum()}")
+print(f"Missing labels: {df_final['label'].isnull().sum()}")
 
 print(
     f"Non-string text values: "
@@ -395,22 +378,12 @@ print(
     f"{(df_final['text'].str.len() < 10).sum()}"
 )
 
-
-# ============================================================
-# 14. Text Length Statistics 
-# ============================================================
-
-print("\n" + "=" * 70)
-print("TEXT LENGTH STATISTICS")
-print("=" * 70)
-
 text_lengths = df_final["text"].str.len()
-
 print(text_lengths.describe())
 
 
 # ============================================================
-# 15. Save Final Classification Dataset 
+# 14. Save Final Classification Dataset 
 # ============================================================
 
 processed_file = (
