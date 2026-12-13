@@ -9,19 +9,18 @@
 # Selected subset:
 # from_title_and_content
 # ============================================================
-# 1. Imports 
+# 1. Imports
 # ============================================================
 
 from pathlib import Path
-
-import matplotlib.pyplot as plt  # لرسم توزيع الفئات والنماذج كما في النوتبوك
+import matplotlib.pyplot as plt 
 import pandas as pd
-import seaborn as sns  # لتحسين مظهر الرسوم البيانية كما في النوتبوك
+import seaborn as sns 
 from datasets import load_dataset
 
 
 # ============================================================
-# 2. Configuration 
+# 2. Configuration
 # ============================================================
 
 DATASET_NAME = "KFUPM-JRCAI/arabic-generated-abstracts"
@@ -31,19 +30,19 @@ BASE_PATH = Path("/content")
 
 RAW_DATA_PATH = BASE_PATH / "data" / "raw"
 PROCESSED_DATA_PATH = BASE_PATH / "data" / "processed"
-FIGURES_PATH = BASE_PATH / "reports" / "figures"  
+FIGURES_PATH = BASE_PATH / "reports" / "figures"
 
 # إنشاء المجلدات تلقائياً في حال عدم وجودها
 RAW_DATA_PATH.mkdir(parents=True, exist_ok=True)
 PROCESSED_DATA_PATH.mkdir(parents=True, exist_ok=True)
 FIGURES_PATH.mkdir(parents=True, exist_ok=True)
 
-# ضبط نمط الرسوم 
+# ضبط نمط الرسوم
 sns.set_theme(style="whitegrid", palette="muted")
 
 
 # ============================================================
-# 3. Load Dataset from Hugging Face 
+# 3. Load Dataset from Hugging Face
 # ============================================================
 
 print("=" * 70)
@@ -55,7 +54,7 @@ print(dataset)
 
 
 # ============================================================
-# 4. Inspect Dataset Structure 
+# 4. Inspect Dataset Structure
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -102,7 +101,7 @@ print(df_raw.dtypes)
 
 
 # ============================================================
-# 7. Save Original Raw Data 
+# 7. Save Original Raw Data
 # ============================================================
 
 raw_file = RAW_DATA_PATH / f"{SELECTED_SPLIT}.csv"
@@ -119,7 +118,7 @@ print(raw_file)
 
 
 # ============================================================
-# 8. Data Quality Checks BEFORE Reshaping 
+# 8. Data Quality Checks BEFORE Reshaping
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -129,7 +128,7 @@ print("=" * 70)
 
 
 # ------------------------------------------------------------
-# 8.1 Missing Values 
+# 8.1 Missing Values
 # ------------------------------------------------------------
 
 print("\n--- Missing Values ---")
@@ -156,7 +155,7 @@ print(f"Duplicate rows: {duplicate_rows}")
 
 
 # ------------------------------------------------------------
-# 8.3 Empty Strings 
+# 8.3 Empty Strings
 # ------------------------------------------------------------
 
 print("\n--- Empty Text Values ---")
@@ -187,7 +186,7 @@ for column in text_columns:
 
 
 # ------------------------------------------------------------
-# 8.4 Data Types 
+# 8.4 Data Types
 # ------------------------------------------------------------
 
 print("\n--- Data Types ---")
@@ -217,6 +216,8 @@ for column in text_columns:
     print(f"Minimum length: {lengths.min()}")
     print(f"Maximum length: {lengths.max()}")
     print(f"Empty texts: {(lengths == 0).sum()}")
+
+
 # ============================================================
 # 9. Data Quality Summary
 # ============================================================
@@ -236,8 +237,8 @@ print(f"Empty text values: {total_empty_values}")
 
 
 # ============================================================
-# 10. Reshape the Dataset 
-# ===========================================================
+# 10. Reshape the Dataset
+# ============================================================
 
 human_df = df_raw[["original_abstract"]].assign(
     source_id=df_raw.index,
@@ -282,7 +283,7 @@ df_final = df_final.assign(text=df_final["raw_text"])
 
 
 # ============================================================
-# 11. Inspect Final Classification Dataset 
+# 11. Inspect Final Classification Dataset
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -299,7 +300,7 @@ print(df_final.head())
 
 
 # ============================================================
-# 12. Target Label & Model Distribution 
+# 12. Target Label & Model Distribution
 # ============================================================
 
 print("\n" + "=" * 70)
@@ -332,7 +333,7 @@ print(df_final["model_source"].value_counts())
 
 
 # ============================================================
-# 12.1 Visualize Class & Model Distribution 
+# 12.1 Visualize Class & Model Distribution
 # ============================================================
 
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
@@ -361,7 +362,7 @@ print(phase1_fig_file)
 
 
 # ============================================================
-# 13. Final Dataset Checks 
+# 13. Final Dataset Checks
 # ============================================================
 
 print(f"Missing text values: {df_final['text'].isnull().sum()}")
@@ -383,7 +384,7 @@ print(text_lengths.describe())
 
 
 # ============================================================
-# 14. Save Final Classification Dataset 
+# 14. Save Final Classification Dataset
 # ============================================================
 
 processed_file = (
